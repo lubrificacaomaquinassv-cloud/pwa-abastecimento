@@ -65,6 +65,8 @@ const transferRemInput = document.getElementById("transferRem");
 const transferOperatorInput = document.getElementById("transferOperator");
 const transferAposAbastInput = document.getElementById("transferAposAbast");
 const transferObsInput = document.getElementById("transferObs");
+const frotaSuggestionsList = document.getElementById("frota-suggestions");
+const FROTA_DATALIST_STATIC = ["GALAO", "DRONE", "TRANSFERENCIA"];
 
 let postoLaunchMode = POSTO_MODE_ABAST;
 
@@ -109,8 +111,33 @@ function enterWorkspace(mode) {
   renderFuelOptionsSettings();
   if (isPosto) {
     setPostoMode(postoLaunchMode);
+    refreshFrotaSuggestions();
   }
   window.scrollTo(0, 0);
+}
+
+async function refreshFrotaSuggestions() {
+  if (!frotaSuggestionsList) return;
+  const seen = new Set(FROTA_DATALIST_STATIC.map((s) => s.toUpperCase()));
+  const options = [...FROTA_DATALIST_STATIC];
+  if (supabaseConfigured() && navigator.onLine) {
+    try {
+      const rows = await supabaseGet(
+        "dim_frota?select=id_frota&ativo=eq.true&order=id_frota.asc&limit=500"
+      );
+      rows.forEach((r) => {
+        const id = String(r.id_frota || "").trim();
+        if (!id || seen.has(id.toUpperCase())) return;
+        seen.add(id.toUpperCase());
+        options.push(id);
+      });
+    } catch (err) {
+      console.warn("Nao foi possivel carregar dim_frota:", err);
+    }
+  }
+  frotaSuggestionsList.innerHTML = options
+    .map((v) => `<option value="${escapeHtml(v)}"></option>`)
+    .join("");
 }
 
 function supabaseConfigured() {
@@ -261,6 +288,56 @@ async function syncTransferenciaSupabase(payload) {
   }
 }
 
+function buildPostoAbastRow(payload) {
+  const createdAt = toIsoFromDateTimeLocal(
+    payload.dateTimeLocal || payload.createdAt || payload.fuelDateTime
+  );
+  const vehicle = String(payload.vehicle || "").trim();
+  const fuelType = String(payload.fuelType || "").trim();
+  const liters = Number(payload.liters);
+  return {
+    id: payload.id,
+    vehicle,
+    fuel_type: fuelType,
+    liters,
+    operator: String(payload.operatorDriver || payload.operator || "").trim() || null,
+    hourmeter: String(payload.hourmeterOdometer || payload.hourmeter || "").trim() || null,
+    work_front: String(payload.workFront || "").trim() || null,
+    work_type: String(payload.workType || "").trim() || null,
+    frente_trabalho: String(payload.workFront || "").trim() || null,
+    created_at: createdAt,
+    origem: "POSTO",
+  };
+}
+
+async function syncAbastecimentoPostoSupabase(payload) {
+  if (!supabaseConfigured()) {
+    throw new Error("Supabase nao configurado");
+  }
+  const row = buildPostoAbastRow(payload);
+  if (!row.vehicle || !row.fuel_type || Number.isNaN(row.liters) || row.liters <= 0) {
+    throw new Error("Payload de abastecimento incompleto");
+  }
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/posto`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      Prefer: "return=minimal",
+    },
+    body: JSON.stringify(row),
+  });
+  if (response.ok || response.status === 201) {
+    return;
+  }
+  const body = await response.text();
+  if (response.status === 409 && /duplicate|unique/i.test(body)) {
+    return;
+  }
+  throw new Error(body || `HTTP ${response.status}`);
+}
+
 function getNowLocalDateTimeInputValue() {
   const now = new Date();
   const offset = now.getTimezoneOffset();
@@ -360,13 +437,30 @@ function savePendingSyncEvents(events) {
   localStorage.setItem(PENDING_SYNC_STORAGE_KEY, JSON.stringify(events));
 }
 
+function canSyncEventType(type) {
+  if (type === "transferencia" || type === "abastecimento") {
+    return supabaseConfigured();
+  }
+  return Boolean(API_BASE_URL);
+}
+
 function updateDbSyncStatus(customText) {
-  const pending = getPendingSyncEvents().length;
-  const canApi = Boolean(API_BASE_URL);
-  const canSb = supabaseConfigured();
-  if (!canApi && !canSb) {
+  const queue = getPendingSyncEvents();
+  const pending = queue.length;
+  const canPostoSb = supabaseConfigured();
+  const canComboioApi = Boolean(API_BASE_URL);
+  if (!canPostoSb && !canComboioApi) {
     dbSyncStatus.textContent =
-      "Banco: configure APP_API_BASE_URL (abastec.) ou Supabase em config.js (transfer.).";
+      "Banco: configure Supabase em config.js (posto) ou APP_API_BASE_URL (comboio).";
+    dbSyncStatus.className = "connection-status offline";
+    return;
+  }
+  if (
+    pending > 0 &&
+    queue.every((ev) => !canSyncEventType(ev.type)) &&
+    queue.some((ev) => ev.type === "recebimento")
+  ) {
+    dbSyncStatus.textContent = `${pending} lancamento(s) de comboio aguardam APP_API_BASE_URL.`;
     dbSyncStatus.className = "connection-status offline";
     return;
   }
@@ -393,6 +487,29 @@ async function processPendingSyncEvents() {
           break;
         }
         await syncTransferenciaSupabase(event.payload);
+      } else if (event.type === "abastecimento") {
+        if (supabaseConfigured()) {
+          await syncAbastecimentoPostoSupabase(event.payload);
+        } else if (!API_BASE_URL) {
+          break;
+        } else {
+          const url = syncPostUrl() + "?payload=" + encodeURIComponent(JSON.stringify(event));
+          const response = await fetch(url);
+          const text = await response.text();
+          let data = null;
+          try {
+            data = JSON.parse(text);
+          } catch {
+            break;
+          }
+          if (!data || data.ok === false) {
+            console.error("Sync recusado:", data && data.error);
+            break;
+          }
+          queue = queue.slice(1);
+          savePendingSyncEvents(queue);
+          continue;
+        }
       } else {
         if (!API_BASE_URL) {
           break;
@@ -633,6 +750,7 @@ form.addEventListener("submit", (event) => {
     hourmeterOdometer: String(formData.get("hourmeterOdometer") || "").trim(),
     workFront: String(formData.get("workFront") || "").trim(),
     workType: String(formData.get("workType") || "").trim(),
+    dateTimeLocal,
     source: "posto",
     createdAt: toIsoFromDateTimeLocal(dateTimeLocal),
   };
@@ -726,7 +844,7 @@ window.addEventListener("online", updateConnectionStatus);
 window.addEventListener("offline", updateConnectionStatus);
 window.addEventListener("online", processPendingSyncEvents);
 
-const SW_URL = "./sw.js?v=20";
+const SW_URL = "./sw.js?v=21";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
