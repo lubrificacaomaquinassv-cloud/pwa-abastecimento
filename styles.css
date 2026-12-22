@@ -54,6 +54,7 @@ body {
 
 .home-logo {
   width: 168px;
+  min-height: 120px;
   height: auto;
   margin: 0 auto 14px;
   display: block;
@@ -71,6 +72,14 @@ body {
   margin-top: 22px;
   padding: 16px 14px;
   font-size: 1.05rem;
+}
+
+.sync-now-btn {
+  width: auto;
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #dbe8f5;
+  color: #0d2e4e;
 }
 
 .subtitle {
