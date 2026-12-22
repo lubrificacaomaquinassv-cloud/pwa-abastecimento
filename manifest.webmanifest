@@ -1,11 +1,11 @@
 {
-  "name": "CONTROLE DE ABASTECIMENTO DE FROTA",
-  "short_name": "Abastecimento",
+  "name": "POSTO DE ABASTECIMENTO",
+  "short_name": "Posto",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0b1b2b",
   "theme_color": "#0b1b2b",
-  "description": "PWA para controle de abastecimentos de comboio.",
+  "description": "PWA para lancar abastecimentos do posto.",
   "lang": "pt-BR",
   "icons": [
     {
