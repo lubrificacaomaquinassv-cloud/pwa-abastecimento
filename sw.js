@@ -1,15 +1,14 @@
-const CACHE_NAME = "posto-abastecimento-v26";
+const CACHE_NAME = "posto-abastecimento-v28";
 /** Bump with index.html script query + app.js SW_URL when config/sync logic changes. */
-const ASSET_VER = "26";
+const ASSET_VER = "28";
 const APP_SHELL = [
   "./index.html",
   `./config.js?v=${ASSET_VER}`,
   `./styles.css?v=${ASSET_VER}`,
   `./app.js?v=${ASSET_VER}`,
   "./manifest.webmanifest",
-  "./assets/logo_sv.png?v=26",
-  "./assets/logo-sv.png?v=26",
-  "./logo_sv.png?v=26",
+  "./assets/logo-sv.png?v=28",
+  "./logo_sv.png?v=28",
 ];
 
 self.addEventListener("install", (event) => {
