@@ -460,8 +460,13 @@ function updateDbSyncStatus(customText) {
     dbSyncStatus.className = "connection-status offline";
     return;
   }
+  if (customText) {
+    dbSyncStatus.textContent = customText;
+    dbSyncStatus.className = pending === 0 ? "connection-status online" : "connection-status offline";
+    return;
+  }
   if (pending === 0) {
-    dbSyncStatus.textContent = customText || "Sincronizacao com banco em dia.";
+    dbSyncStatus.textContent = "Sincronizacao com banco em dia.";
     dbSyncStatus.className = "connection-status online";
     return;
   }
@@ -474,64 +479,39 @@ async function processPendingSyncEvents() {
     updateDbSyncStatus();
     return;
   }
-  let queue = getPendingSyncEvents();
-  while (queue.length) {
-    const event = queue[0];
+  const queue = getPendingSyncEvents();
+  const remaining = [];
+  let lastError = "";
+  for (const event of queue) {
     try {
-      if (event.type === "transferencia") {
+      if (event.type === "abastecimento") {
         if (!supabaseConfigured()) {
-          break;
-        }
-        await syncTransferenciaSupabase(event.payload);
-      } else if (event.type === "abastecimento") {
-        if (supabaseConfigured()) {
-          await syncAbastecimentoPostoSupabase(event.payload);
-        } else if (!API_BASE_URL) {
-          break;
-        } else {
-          const url = syncPostUrl() + "?payload=" + encodeURIComponent(JSON.stringify(event));
-          const response = await fetch(url);
-          const text = await response.text();
-          let data = null;
-          try {
-            data = JSON.parse(text);
-          } catch {
-            break;
-          }
-          if (!data || data.ok === false) {
-            console.error("Sync recusado:", data && data.error);
-            break;
-          }
-          queue = queue.slice(1);
-          savePendingSyncEvents(queue);
+          remaining.push(event);
           continue;
         }
+        await syncAbastecimentoPostoSupabase(event.payload);
+      } else if (event.type === "transferencia") {
+        if (!supabaseConfigured()) {
+          remaining.push(event);
+          continue;
+        }
+        await syncTransferenciaSupabase(event.payload);
       } else {
-        if (!API_BASE_URL) {
-          break;
-        }
-        const url = syncPostUrl() + "?payload=" + encodeURIComponent(JSON.stringify(event));
-        const response = await fetch(url);
-        const text = await response.text();
-        let data = null;
-        try {
-          data = JSON.parse(text);
-        } catch {
-          break;
-        }
-        if (!data || data.ok === false) {
-          console.error("Sync recusado:", data && data.error);
-          break;
-        }
+        remaining.push(event);
+        continue;
       }
-      queue = queue.slice(1);
-      savePendingSyncEvents(queue);
     } catch (err) {
-      console.error("Sync falhou:", err);
-      break;
+      console.error("Sync falhou:", event.type, err);
+      lastError = err && err.message ? String(err.message) : String(err);
+      remaining.push(event);
     }
   }
-  updateDbSyncStatus();
+  savePendingSyncEvents(remaining);
+  if (lastError && remaining.some((event) => event.type === "abastecimento" || event.type === "transferencia")) {
+    updateDbSyncStatus(`Envio ao banco falhou: ${lastError.slice(0, 140)}`);
+  } else {
+    updateDbSyncStatus();
+  }
 }
 
 function enqueueSyncEvent(type, payload) {
@@ -815,8 +795,12 @@ receiptForm?.querySelectorAll('input[name="lubeActions"]').forEach((checkbox) =>
 window.addEventListener("online", updateConnectionStatus);
 window.addEventListener("offline", updateConnectionStatus);
 window.addEventListener("online", processPendingSyncEvents);
+document.getElementById("btn-sync-now")?.addEventListener("click", async () => {
+  updateDbSyncStatus("Reenviando pendentes...");
+  await processPendingSyncEvents();
+});
 
-const SW_URL = "./sw.js?v=26";
+const SW_URL = "./sw.js?v=28";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
