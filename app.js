@@ -53,22 +53,11 @@ const newFuelOptionInput = document.getElementById("new-fuel-option");
 const fuelOptionsList = document.getElementById("fuel-options-list");
 const lubeObservationWrap = document.getElementById("lube-observation-wrap");
 const lubeObservationInput = document.getElementById("lubeObservation");
-const postoModeAbastBtn = document.getElementById("posto-mode-abast");
-const postoModeTransfBtn = document.getElementById("posto-mode-transf");
-const postoModeHint = document.getElementById("posto-mode-hint");
-const postoAbastFrota = document.getElementById("posto-abast-frota");
-const postoAbastCampo = document.getElementById("posto-abast-campo");
-const postoTransferFields = document.getElementById("posto-transfer-fields");
 const vehicleInput = document.getElementById("vehicle");
 const fuelSubmitBtn = document.getElementById("fuel-submit-btn");
-const transferRemInput = document.getElementById("transferRem");
-const transferOperatorInput = document.getElementById("transferOperator");
-const transferAposAbastInput = document.getElementById("transferAposAbast");
-const transferObsInput = document.getElementById("transferObs");
 const frotaSuggestionsList = document.getElementById("frota-suggestions");
-const FROTA_DATALIST_STATIC = ["GALAO", "DRONE", "TRANSFERENCIA"];
-
-let postoLaunchMode = POSTO_MODE_ABAST;
+const FROTA_TRANSFERENCIA_COMBOIO = "TRANSFERENCIA COMBOIO";
+const FROTA_DATALIST_STATIC = ["GALAO", "DRONE", FROTA_TRANSFERENCIA_COMBOIO];
 
 function attachTrailingBlocks(mode) {
   if (mode === "posto") {
@@ -110,8 +99,8 @@ function enterWorkspace(mode) {
   fillFuelSelects();
   renderFuelOptionsSettings();
   if (isPosto) {
-    setPostoMode(postoLaunchMode);
     refreshFrotaSuggestions();
+    syncSaidaComboioFields();
   }
   window.scrollTo(0, 0);
 }
@@ -144,43 +133,22 @@ function supabaseConfigured() {
   return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 }
 
-function setPostoMode(mode) {
-  postoLaunchMode = mode === POSTO_MODE_TRANSF ? POSTO_MODE_TRANSF : POSTO_MODE_ABAST;
-  const isTransf = postoLaunchMode === POSTO_MODE_TRANSF;
-  postoModeAbastBtn?.classList.toggle("active", !isTransf);
-  postoModeTransfBtn?.classList.toggle("active", isTransf);
-  postoAbastFrota?.classList.toggle("hidden", isTransf);
-  postoAbastCampo?.classList.toggle("hidden", isTransf);
-  postoTransferFields?.classList.toggle("hidden", !isTransf);
-  if (postoModeHint) {
-    postoModeHint.textContent = isTransf
-      ? "Transferência de Diesel S-500 do tanque do posto para o comboio (não é abastecimento de frota)."
-      : "Abastecimento de frota no posto. Para carregar o comboio, use Transferência → Comboio.";
-  }
-  if (fuelSubmitBtn) {
-    fuelSubmitBtn.textContent = isTransf ? "Registrar transferência" : "Salvar abastecimento";
-  }
-  if (vehicleInput) {
-    vehicleInput.required = !isTransf;
-    if (isTransf) {
-      vehicleInput.value = "TRANSFERENCIA";
-    } else if (vehicleInput.value.toUpperCase() === "TRANSFERENCIA") {
-      vehicleInput.value = "";
-    }
-  }
-  if (fuelTypeSelect) {
-    fuelTypeSelect.required = !isTransf;
-  }
+function isSaidaComboio(vehicle) {
+  const nome = String(vehicle || "").trim().toUpperCase();
+  return nome === FROTA_TRANSFERENCIA_COMBOIO || nome === "TRANSFERENCIA";
+}
+
+function syncSaidaComboioFields() {
+  const saidaComboio = isSaidaComboio(vehicleInput?.value);
   const hr = document.getElementById("hourmeterOdometer");
   const wf = document.getElementById("workFront");
   const wt = document.getElementById("workType");
-  const op = document.getElementById("operatorDriver");
-  if (hr) hr.required = !isTransf;
-  if (wf) wf.required = !isTransf;
-  if (wt) wt.required = !isTransf;
-  if (op) op.required = !isTransf;
-  if (transferOperatorInput) {
-    transferOperatorInput.required = isTransf;
+  if (hr) hr.required = !saidaComboio;
+  if (wf) wf.required = !saidaComboio;
+  if (wt) wt.required = !saidaComboio;
+  if (fuelSubmitBtn) fuelSubmitBtn.textContent = "Salvar abastecimento";
+  if (saidaComboio && fuelTypeSelect) {
+    fuelTypeSelect.value = "Diesel S-500 Aditivado";
   }
 }
 
@@ -242,9 +210,33 @@ async function resolveTransferCreatedAt(dateTimeLocal, aposAbast) {
   return fallback;
 }
 
+async function transferAlreadyRecorded(payload) {
+  const data = String(payload.data || String(payload.dateTimeLocal || payload.createdAt || "").slice(0, 10));
+  const liters = Number(payload.liters);
+  if (!data || !Number.isFinite(liters) || liters <= 0) return false;
+  const enc = encodeURIComponent;
+  try {
+    const rows = await supabaseGet(
+      `combustivel_transferencia?select=id,quantidade_l,observacao&data=eq.${enc(data)}&origem=eq.POSTO&destino=eq.COMBOIO&limit=50`
+    );
+    const marker = payload.id ? `app:${payload.id}` : "";
+    return rows.some((row) => {
+      const obs = String(row.observacao || "");
+      if (marker && obs.includes(marker)) return true;
+      return Math.abs(Number(row.quantidade_l) - liters) <= 1;
+    });
+  } catch (err) {
+    console.warn("Nao foi possivel checar transferencia duplicada:", err);
+    return false;
+  }
+}
+
 async function syncTransferenciaSupabase(payload) {
   if (!supabaseConfigured()) {
     throw new Error("Supabase nao configurado");
+  }
+  if (await transferAlreadyRecorded(payload)) {
+    return;
   }
   const createdAt = await resolveTransferCreatedAt(
     payload.dateTimeLocal || payload.createdAt,
@@ -638,9 +630,8 @@ function renderRecentPosto() {
     const li = document.createElement("li");
     li.className = "recent-item";
     li.setAttribute("role", "row");
-    const isTr = record.kind === POSTO_MODE_TRANSF;
-    const frota = isTr ? "TRANSFERENCIA" : String(record.vehicle || "-");
-    const comb = isTr ? "→ Comboio S-500" : String(record.fuelType || "-");
+    const frota = String(record.vehicle || "-");
+    const comb = String(record.fuelType || "-");
     li.innerHTML = `
       <span class="recent-cell">${escapeHtml(frota)}</span>
       <span class="recent-cell">${escapeHtml(comb)}</span>
@@ -705,51 +696,28 @@ form.addEventListener("submit", (event) => {
   const liters = Number(formData.get("liters"));
   if (Number.isNaN(liters) || liters <= 0) return;
 
-  if (postoLaunchMode === POSTO_MODE_TRANSF) {
-    const operator = String(formData.get("transferOperator") || "").trim();
-    if (!operator) return;
-    const remRaw = String(formData.get("transferRem") || "").trim();
-    const remanescenteL = remRaw === "" ? null : Number(remRaw);
-    if (remanescenteL != null && (Number.isNaN(remanescenteL) || remanescenteL < 0)) return;
-    const record = {
-      id: makeId(),
-      kind: POSTO_MODE_TRANSF,
-      vehicle: "TRANSFERENCIA",
-      fuelType: TRANSFER_FUEL_DB,
-      liters: liters.toFixed(1),
-      operator,
-      remanescenteL,
-      aposAbastecimentosHoje: Boolean(formData.get("transferAposAbast")),
-      observacao: String(formData.get("transferObs") || "").trim(),
-      dateTimeLocal,
-      data: dateTimeLocal.slice(0, 10),
-      source: "posto",
-      createdAt: toIsoFromDateTimeLocal(dateTimeLocal),
-    };
-    const records = getRecords();
-    records.push(record);
-    saveRecords(records);
-    enqueueSyncEvent("transferencia", record);
-    form.reset();
-    fuelDateTimeInput.value = getNowLocalDateTimeInputValue();
-    setPostoMode(POSTO_MODE_TRANSF);
-    renderAll();
-    return;
-  }
-
-  const fuelType = String(formData.get("fuelType") || "").trim();
+  const saidaComboio = isSaidaComboio(formData.get("vehicle"));
+  const fuelType = saidaComboio
+    ? "Diesel S-500 Aditivado"
+    : String(formData.get("fuelType") || "").trim();
   if (!POST_FUEL_OPTIONS.includes(fuelType)) return;
+  const operatorDriver = String(formData.get("operatorDriver") || "").trim();
+  if (!operatorDriver) return;
+  const hourmeterOdometer = String(formData.get("hourmeterOdometer") || "").trim();
+  const workFront = String(formData.get("workFront") || "").trim();
+  const workType = String(formData.get("workType") || "").trim();
+  if (!saidaComboio && (!hourmeterOdometer || !workFront || !workType)) return;
 
   const record = {
     id: makeId(),
     kind: POSTO_MODE_ABAST,
-    vehicle: formData.get("vehicle"),
+    vehicle: saidaComboio ? FROTA_TRANSFERENCIA_COMBOIO : formData.get("vehicle"),
     fuelType,
     liters: liters.toFixed(1),
-    operatorDriver: String(formData.get("operatorDriver") || "").trim(),
-    hourmeterOdometer: String(formData.get("hourmeterOdometer") || "").trim(),
-    workFront: String(formData.get("workFront") || "").trim(),
-    workType: String(formData.get("workType") || "").trim(),
+    operatorDriver,
+    hourmeterOdometer: hourmeterOdometer || (saidaComboio ? "N/A" : ""),
+    workFront: workFront || (saidaComboio ? "COMBOIO" : ""),
+    workType: workType || (saidaComboio ? "SAIDA PARA COMBOIO" : ""),
     dateTimeLocal,
     source: "posto",
     createdAt: toIsoFromDateTimeLocal(dateTimeLocal),
@@ -763,7 +731,7 @@ form.addEventListener("submit", (event) => {
   fuelDateTimeInput.value = getNowLocalDateTimeInputValue();
   fillFuelSelects();
   renderFuelOptionsSettings();
-  setPostoMode(POSTO_MODE_ABAST);
+  syncSaidaComboioFields();
   renderAll();
 });
 
@@ -830,12 +798,11 @@ fuelSettingsForm.addEventListener("submit", (event) => {
 gatePostoButton.addEventListener("click", () => enterWorkspace("posto"));
 gateComboioButton.addEventListener("click", () => enterWorkspace("comboio"));
 changeAreaButton.addEventListener("click", () => showGate());
-postoModeAbastBtn?.addEventListener("click", () => setPostoMode(POSTO_MODE_ABAST));
-postoModeTransfBtn?.addEventListener("click", () => setPostoMode(POSTO_MODE_TRANSF));
 vehicleInput?.addEventListener("input", () => {
-  if (String(vehicleInput.value || "").trim().toUpperCase() === "TRANSFERENCIA") {
-    setPostoMode(POSTO_MODE_TRANSF);
-  }
+  syncSaidaComboioFields();
+});
+vehicleInput?.addEventListener("change", () => {
+  syncSaidaComboioFields();
 });
 receiptForm.querySelectorAll('input[name="lubeActions"]').forEach((checkbox) => {
   checkbox.addEventListener("change", toggleLubeObservationField);
@@ -844,7 +811,7 @@ window.addEventListener("online", updateConnectionStatus);
 window.addEventListener("offline", updateConnectionStatus);
 window.addEventListener("online", processPendingSyncEvents);
 
-const SW_URL = "./sw.js?v=21";
+const SW_URL = "./sw.js?v=23";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
@@ -861,7 +828,7 @@ if ("serviceWorker" in navigator) {
 
 fillFuelSelects();
 renderFuelOptionsSettings();
-setPostoMode(POSTO_MODE_ABAST);
+syncSaidaComboioFields();
 setDefaultDateTimes();
 toggleLubeObservationField();
 updateOrderPreview();
