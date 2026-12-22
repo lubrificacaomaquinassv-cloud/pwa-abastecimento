@@ -53,13 +53,12 @@ body {
 }
 
 .home-logo {
-  width: 156px;
-  height: 156px;
+  width: 168px;
+  height: auto;
   margin: 0 auto 14px;
   display: block;
-  border-radius: 18px;
-  object-fit: cover;
-  background: #0a1628;
+  object-fit: contain;
+  background: transparent;
 }
 
 .home-screen h1 {
