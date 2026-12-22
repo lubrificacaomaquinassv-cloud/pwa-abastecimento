@@ -41,7 +41,37 @@ body {
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  object-fit: contain;
+  object-fit: cover;
+  background: #0a1628;
+}
+
+.home-screen {
+  max-width: 420px;
+  margin: 32px auto 0;
+  text-align: center;
+  padding: 28px 20px 24px;
+}
+
+.home-logo {
+  width: 156px;
+  height: 156px;
+  margin: 0 auto 14px;
+  display: block;
+  border-radius: 18px;
+  object-fit: cover;
+  background: #0a1628;
+}
+
+.home-screen h1 {
+  margin: 0;
+  font-size: clamp(1.15rem, 4.5vw, 1.45rem);
+  line-height: 1.25;
+}
+
+.home-tab {
+  margin-top: 22px;
+  padding: 16px 14px;
+  font-size: 1.05rem;
 }
 
 .subtitle {
