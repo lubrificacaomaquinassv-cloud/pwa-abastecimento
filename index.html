@@ -6,15 +6,22 @@
     <meta name="theme-color" content="#0b1b2b" />
     <meta name="description" content="PWA para lançar abastecimentos do posto." />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=25" />
     <title>POSTO DE ABASTECIMENTO</title>
   </head>
   <body>
     <main class="container">
-      <div id="app-screen">
+      <section id="home-screen" class="card home-screen" aria-labelledby="home-heading">
+        <img src="./assets/logo_sv.png?v=25" alt="Logo Santa Verginia" class="home-logo" />
+        <h1 id="home-heading">POSTO DE ABASTECIMENTO</h1>
+        <p class="subtitle">Fazenda Santa Verginia</p>
+        <button type="button" id="home-abastecimentos" class="home-tab">Abastecimentos</button>
+      </section>
+
+      <div id="app-screen" class="hidden">
         <header class="header">
           <div class="brand brand-app">
-            <img src="./assets/logo_sv.png" alt="Logo da empresa" class="brand-logo" />
+            <img src="./assets/logo_sv.png?v=25" alt="Logo Santa Verginia" class="brand-logo" />
             <div class="brand-text-stack">
               <p class="app-brand-kicker">Posto de abastecimento · offline</p>
               <h1 id="app-workflow-heading" class="app-workflow-heading">Abastecimentos</h1>
@@ -154,7 +161,7 @@
       </div>
     </main>
 
-    <script src="./config.js?v=24"></script>
-    <script src="./app.js?v=24"></script>
+    <script src="./config.js?v=25"></script>
+    <script src="./app.js?v=25"></script>
   </body>
 </html>
