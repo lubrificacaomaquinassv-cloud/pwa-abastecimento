@@ -38,7 +38,9 @@ const changeAreaButton = document.getElementById("change-area");
 const areaLabel = document.getElementById("area-label");
 const appWorkflowHeading = document.getElementById("app-workflow-heading");
 const appWorkflowSub = document.getElementById("app-workflow-sub");
-const DOCUMENT_TITLE_DEFAULT = "CONTROLE DE ABASTECIMENTO DE FROTA";
+const DOCUMENT_TITLE_DEFAULT = "POSTO DE ABASTECIMENTO";
+const homeScreen = document.getElementById("home-screen");
+const homeAbastecimentosButton = document.getElementById("home-abastecimentos");
 const fuelDateTimeInput = document.getElementById("fuelDateTime");
 const receiptDateTimeInput = document.getElementById("receiptDateTime");
 const recentPostoList = document.getElementById("recent-posto-list");
@@ -71,37 +73,37 @@ function attachTrailingBlocks(mode) {
 
 function showGate() {
   document.title = DOCUMENT_TITLE_DEFAULT;
-  gateScreen.classList.remove("hidden");
-  appScreen.classList.add("hidden");
+  if (homeScreen) homeScreen.classList.remove("hidden");
+  if (gateScreen) gateScreen.classList.remove("hidden");
+  if (appScreen) appScreen.classList.add("hidden");
   window.scrollTo(0, 0);
 }
 
 function enterWorkspace(mode) {
-  gateScreen.classList.add("hidden");
-  appScreen.classList.remove("hidden");
-  const isPosto = mode === "posto";
-  workspacePosto.classList.toggle("hidden", !isPosto);
-  workspaceComboio.classList.toggle("hidden", isPosto);
-  attachTrailingBlocks(mode);
+  if (homeScreen) homeScreen.classList.add("hidden");
+  if (gateScreen) gateScreen.classList.add("hidden");
+  if (appScreen) appScreen.classList.remove("hidden");
+  const isPosto = mode !== "comboio";
+  if (workspacePosto) workspacePosto.classList.toggle("hidden", !isPosto);
+  if (workspaceComboio) workspaceComboio.classList.toggle("hidden", isPosto);
+  if (trailingConfig && trailingInforme && workspacePosto) {
+    attachTrailingBlocks(isPosto ? "posto" : "comboio");
+  }
   if (!isPosto) {
     updateOrderPreview();
   }
-  areaLabel.textContent = isPosto
-    ? "Fluxo do posto (escolhido no inicio). Nada do comboio nesta tela."
-    : "Fluxo do comboio (escolhido no inicio). Nada do posto nesta tela.";
-  if (appWorkflowHeading && appWorkflowSub) {
-    appWorkflowHeading.textContent = isPosto ? "Posto de abastecimento" : "Comboio";
-    appWorkflowSub.textContent = isPosto
-      ? "Voce escolheu posto no inicio. Abaixo so entra lancamento do posto fixo."
-      : "Voce escolheu comboio no inicio. Abaixo so entra recebimento e servico no campo.";
+  if (areaLabel) {
+    areaLabel.textContent = "Abastecimentos";
   }
-  document.title = isPosto ? "Posto | Abastecimento frota" : "Comboio | Abastecimento frota";
+  if (appWorkflowHeading && appWorkflowSub) {
+    appWorkflowHeading.textContent = "Abastecimentos";
+    appWorkflowSub.textContent = "Lance os abastecimentos do posto.";
+  }
+  document.title = DOCUMENT_TITLE_DEFAULT;
   fillFuelSelects();
   renderFuelOptionsSettings();
-  if (isPosto) {
-    refreshFrotaSuggestions();
-    syncSaidaComboioFields();
-  }
+  refreshFrotaSuggestions();
+  syncSaidaComboioFields();
   window.scrollTo(0, 0);
 }
 
@@ -797,6 +799,7 @@ fuelSettingsForm.addEventListener("submit", (event) => {
   newFuelOptionInput.value = "";
 });
 
+homeAbastecimentosButton?.addEventListener("click", () => enterWorkspace("posto"));
 gatePostoButton?.addEventListener("click", () => enterWorkspace("posto"));
 gateComboioButton?.addEventListener("click", () => enterWorkspace("comboio"));
 changeAreaButton?.addEventListener("click", () => showGate());
@@ -813,7 +816,7 @@ window.addEventListener("online", updateConnectionStatus);
 window.addEventListener("offline", updateConnectionStatus);
 window.addEventListener("online", processPendingSyncEvents);
 
-const SW_URL = "./sw.js?v=24";
+const SW_URL = "./sw.js?v=25";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
