@@ -816,7 +816,7 @@ window.addEventListener("online", updateConnectionStatus);
 window.addEventListener("offline", updateConnectionStatus);
 window.addEventListener("online", processPendingSyncEvents);
 
-const SW_URL = "./sw.js?v=25";
+const SW_URL = "./sw.js?v=26";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
