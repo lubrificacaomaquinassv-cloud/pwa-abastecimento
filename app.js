@@ -345,10 +345,10 @@ function toIsoFromDateTimeLocal(value) {
 }
 
 function setDefaultDateTimes() {
-  if (!fuelDateTimeInput.value) {
+  if (fuelDateTimeInput && !fuelDateTimeInput.value) {
     fuelDateTimeInput.value = getNowLocalDateTimeInputValue();
   }
-  if (!receiptDateTimeInput.value) {
+  if (receiptDateTimeInput && !receiptDateTimeInput.value) {
     receiptDateTimeInput.value = getNowLocalDateTimeInputValue();
   }
 }
@@ -365,10 +365,12 @@ function assignNextOrderNumber() {
 }
 
 function updateOrderPreview() {
+  if (!nextOrderPreview) return;
   nextOrderPreview.textContent = `Proxima ordem ao salvar: ${peekNextOrderNumber()}`;
 }
 
 function toggleLubeObservationField() {
+  if (!receiptForm || !lubeObservationWrap || !lubeObservationInput) return;
   const actions = [...receiptForm.querySelectorAll('input[name="lubeActions"]:checked')].map(
     (node) => node.value
   );
@@ -443,7 +445,7 @@ function updateDbSyncStatus(customText) {
   const canComboioApi = Boolean(API_BASE_URL);
   if (!canPostoSb && !canComboioApi) {
     dbSyncStatus.textContent =
-      "Banco: configure Supabase em config.js (posto) ou APP_API_BASE_URL (comboio).";
+      "Banco: configure Supabase em config.js.";
     dbSyncStatus.className = "connection-status offline";
     return;
   }
@@ -452,7 +454,7 @@ function updateDbSyncStatus(customText) {
     queue.every((ev) => !canSyncEventType(ev.type)) &&
     queue.some((ev) => ev.type === "recebimento")
   ) {
-    dbSyncStatus.textContent = `${pending} lancamento(s) de comboio aguardam APP_API_BASE_URL.`;
+    dbSyncStatus.textContent = `${pending} lancamento(s) aguardando envio ao banco.`;
     dbSyncStatus.className = "connection-status offline";
     return;
   }
@@ -586,12 +588,11 @@ function renderFuelOptionsSettings() {
 }
 
 function fillFuelSelects() {
-  if (!fuelTypeSelect || !receiptFuelTypeSelect) {
+  if (!fuelTypeSelect) {
     console.warn("fillFuelSelects: select de combustivel nao encontrado no DOM.");
     return;
   }
   const selectedFuelType = fuelTypeSelect.value;
-  const selectedReceiptFuelType = receiptFuelTypeSelect.value;
 
   fuelTypeSelect.innerHTML = "<option value=''>Selecione</option>";
   POST_FUEL_OPTIONS.forEach((fuelType) => {
@@ -601,6 +602,11 @@ function fillFuelSelects() {
     fuelTypeSelect.appendChild(option);
   });
 
+  if (selectedFuelType && POST_FUEL_OPTIONS.includes(selectedFuelType)) {
+    fuelTypeSelect.value = selectedFuelType;
+  }
+  if (!receiptFuelTypeSelect) return;
+  const selectedReceiptFuelType = receiptFuelTypeSelect.value;
   receiptFuelTypeSelect.innerHTML = "<option value=''>Selecione</option>";
   RECEIPT_FUEL_OPTIONS.forEach((fuelType) => {
     const option = document.createElement("option");
@@ -608,10 +614,6 @@ function fillFuelSelects() {
     option.textContent = fuelType;
     receiptFuelTypeSelect.appendChild(option);
   });
-
-  if (selectedFuelType && POST_FUEL_OPTIONS.includes(selectedFuelType)) {
-    fuelTypeSelect.value = selectedFuelType;
-  }
   if (selectedReceiptFuelType && RECEIPT_FUEL_OPTIONS.includes(selectedReceiptFuelType)) {
     receiptFuelTypeSelect.value = selectedReceiptFuelType;
   }
@@ -676,7 +678,7 @@ function escapeHtml(text) {
 
 function renderAll() {
   renderRecentPosto();
-  renderRecentComboio();
+  if (recentComboioList) renderRecentComboio();
 }
 
 function updateConnectionStatus() {
@@ -735,7 +737,7 @@ form.addEventListener("submit", (event) => {
   renderAll();
 });
 
-receiptForm.addEventListener("submit", (event) => {
+receiptForm?.addEventListener("submit", (event) => {
   event.preventDefault();
   const formData = new FormData(receiptForm);
   const fuelType = String(formData.get("receiptFuelType") || "").trim();
@@ -795,23 +797,23 @@ fuelSettingsForm.addEventListener("submit", (event) => {
   newFuelOptionInput.value = "";
 });
 
-gatePostoButton.addEventListener("click", () => enterWorkspace("posto"));
-gateComboioButton.addEventListener("click", () => enterWorkspace("comboio"));
-changeAreaButton.addEventListener("click", () => showGate());
+gatePostoButton?.addEventListener("click", () => enterWorkspace("posto"));
+gateComboioButton?.addEventListener("click", () => enterWorkspace("comboio"));
+changeAreaButton?.addEventListener("click", () => showGate());
 vehicleInput?.addEventListener("input", () => {
   syncSaidaComboioFields();
 });
 vehicleInput?.addEventListener("change", () => {
   syncSaidaComboioFields();
 });
-receiptForm.querySelectorAll('input[name="lubeActions"]').forEach((checkbox) => {
+receiptForm?.querySelectorAll('input[name="lubeActions"]').forEach((checkbox) => {
   checkbox.addEventListener("change", toggleLubeObservationField);
 });
 window.addEventListener("online", updateConnectionStatus);
 window.addEventListener("offline", updateConnectionStatus);
 window.addEventListener("online", processPendingSyncEvents);
 
-const SW_URL = "./sw.js?v=23";
+const SW_URL = "./sw.js?v=24";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
@@ -828,6 +830,7 @@ if ("serviceWorker" in navigator) {
 
 fillFuelSelects();
 renderFuelOptionsSettings();
+refreshFrotaSuggestions();
 syncSaidaComboioFields();
 setDefaultDateTimes();
 toggleLubeObservationField();
